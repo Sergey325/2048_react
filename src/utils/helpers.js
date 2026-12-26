@@ -1,46 +1,20 @@
-import {swipeDown, swipeLeft, swipeRight, swipeUp} from "./movement";
-
-export const handleKeyPress = (e, isGameOver, board, handleGameAction) => {
-    if (e.type === 'keyup' && !isGameOver) {
-        let returnedData;
-        switch (e.key) {
-            case 'ArrowUp':
-                returnedData = swipeUp(board);
-                break;
-            case 'ArrowDown':
-                returnedData = swipeDown(board);
-                break;
-            case 'ArrowRight':
-                returnedData = swipeRight(board);
-                break;
-            case 'ArrowLeft':
-                returnedData = swipeLeft(board);
-                break;
-            default:
-                return;
-        }
-        handleGameAction(returnedData);
-    }
+// `code` is the physical key, so WASD also works on a non-Latin layout.
+const KEY_DIRECTIONS = {
+    ArrowUp: "up",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    KeyW: "up",
+    KeyS: "down",
+    KeyA: "left",
+    KeyD: "right",
 };
 
-export const onSwipedHandler = (SwipeEventData, board, handleGameAction) => {
-    console.log("User Swiped!", SwipeEventData);
-    let returnedData;
-    switch (SwipeEventData.dir) {
-        case 'Up':
-            returnedData = swipeUp(board);
-            break;
-        case 'Down':
-            returnedData = swipeDown(board);
-            break;
-        case 'Right':
-            returnedData = swipeRight(board);
-            break;
-        case 'Left':
-            returnedData = swipeLeft(board);
-            break;
-        default:
-            return;
-    }
-    handleGameAction(returnedData);
+export const handleKeyPress = (e, isGameOver, onMove) => {
+    const direction = KEY_DIRECTIONS[e.code];
+    if (e.type === "keyup" && !isGameOver && direction) onMove(direction);
+};
+
+export const onSwipedHandler = (swipeEventData, isGameOver, onMove) => {
+    if (!isGameOver) onMove(swipeEventData.dir.toLowerCase());
 };

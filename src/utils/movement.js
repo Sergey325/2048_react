@@ -1,203 +1,75 @@
-import cloneDeep from "lodash.clonedeep";
-import {addNumber} from "./addNumber";
+import {activeTiles, createTile, SIZE} from "./tiles";
 
-export const swipeLeft = (board, check = false) => {
-    let oldBoard = board
-    let newBoard = cloneDeep(board);
-    let points = 0
+export const DIRECTIONS = ["left", "right", "up", "down"];
 
-    for (let i = 0; i < 4; i++) {
-        let b = newBoard[i];
-        let slow = 0;
-        let fast = 1;
-        while (slow < 4) {
-            if (fast === 4) {
-                fast = slow + 1;
-                slow++;
-                continue;
-            }
-            if (b[slow] === 0 && b[fast] === 0) {
-                fast++;
-            } else if (b[slow] === 0 && b[fast] !== 0) {
-                b[slow] = b[fast];
-                b[fast] = 0;
-                fast++;
-            } else if (b[slow] !== 0 && b[fast] === 0) {
-                fast++;
-            } else if (b[slow] !== 0 && b[fast] !== 0) {
-                if (b[slow] === b[fast]) {
-                    b[slow] = b[slow] + b[fast];
-                    if (!check){
-                        mergeAnim(i, slow)
-                    }
-                    points += b[slow]
-                    b[fast] = 0;
-                    fast = slow + 1;
-                    slow++;
-                } else {
-                    slow++;
-                    fast = slow + 1;
-                }
-            }
-        }
-    }
-    if (JSON.stringify(oldBoard) !== JSON.stringify(newBoard) && !check) {
-        addNumber(newBoard);
-        return {newBoard, points}
-    }
-    if(check){
-        return newBoard
-    }
-}
-
-export const swipeRight = (board, check = false) => {
-    let oldBoard = board;
-    let newBoard = cloneDeep(board);
-    let points = 0
-
-    for (let i = 3; i >= 0; i--) {
-        let b = newBoard[i];
-        let slow = b.length - 1;
-        let fast = slow - 1;
-        while (slow > 0) {
-            if (fast === -1) {
-                fast = slow - 1;
-                slow--;
-                continue;
-            }
-            if (b[slow] === 0 && b[fast] === 0) {
-                fast--;
-            } else if (b[slow] === 0 && b[fast] !== 0) {
-                b[slow] = b[fast];
-                b[fast] = 0;
-                fast--;
-            } else if (b[slow] !== 0 && b[fast] === 0) {
-                fast--;
-            } else if (b[slow] !== 0 && b[fast] !== 0) {
-                if (b[slow] === b[fast]) {
-                    b[slow] = b[slow] + b[fast];
-                    if (!check){
-                        mergeAnim(i, slow)
-                    }
-                    points += b[slow]
-                    b[fast] = 0;
-                    fast = slow - 1;
-                    slow--;
-                } else {
-                    slow--;
-                    fast = slow - 1;
-                }
-            }
-        }
-    }
-    if (JSON.stringify(oldBoard) !== JSON.stringify(newBoard) && !check) {
-        addNumber(newBoard);
-        return {newBoard, points}
-    }
-    if(check){
-        return newBoard
+// Coordinates of the k-th cell of a line, counting from the wall the tiles move towards.
+const cellAt = (direction, line, k) => {
+    switch (direction) {
+        case "left":
+            return [line, k];
+        case "right":
+            return [line, SIZE - 1 - k];
+        case "up":
+            return [k, line];
+        case "down":
+            return [SIZE - 1 - k, line];
+        default:
+            throw new Error(`Unknown direction: ${direction}`);
     }
 };
 
-export const swipeDown = (board, check = false) => {
-    let newBoard = cloneDeep(board);
-    let oldBoard = JSON.parse(JSON.stringify(board));
-    let points = 0
+/**
+ * Pure move. Returns:
+ *  - tiles: new tile list. Tiles that merge are kept with `removed: true` at the merge
+ *    position (so they can slide there) and a new tile with `merged: true` is added.
+ *  - points: score gained
+ *  - moved: whether anything changed (if not, `tiles` is the unchanged input)
+ */
+export const move = (tiles, direction) => {
+    const current = activeTiles(tiles);
+    const grid = Array.from({length: SIZE}, () => Array(SIZE).fill(null));
+    current.forEach((t) => {
+        grid[t.row][t.col] = t;
+    });
 
-    for (let i = 3; i >= 0; i--) {
-        let slow = newBoard.length - 1;
-        let fast = slow - 1;
-        while (slow > 0) {
-            if (fast === -1) {
-                fast = slow - 1;
-                slow--;
-                continue;
-            }
-            if (newBoard[slow][i] === 0 && newBoard[fast][i] === 0) {
-                fast--;
-            } else if (newBoard[slow][i] === 0 && newBoard[fast][i] !== 0) {
-                newBoard[slow][i] = newBoard[fast][i];
-                newBoard[fast][i] = 0;
-                fast--;
-            } else if (newBoard[slow][i] !== 0 && newBoard[fast][i] === 0) {
-                fast--;
-            } else if (newBoard[slow][i] !== 0 && newBoard[fast][i] !== 0) {
-                if (newBoard[slow][i] === newBoard[fast][i]) {
-                    newBoard[slow][i] = newBoard[slow][i] + newBoard[fast][i];
-                    if (!check){
-                        mergeAnim(slow,i)
-                    }
-                    points += newBoard[slow][i]
-                    newBoard[fast][i] = 0;
-                    fast = slow - 1;
-                    slow--;
-                } else {
-                    slow--;
-                    fast = slow - 1;
-                }
+    const result = [];
+    let points = 0;
+    let moved = false;
+
+    for (let line = 0; line < SIZE; line++) {
+        const lineTiles = [];
+        for (let k = 0; k < SIZE; k++) {
+            const [r, c] = cellAt(direction, line, k);
+            if (grid[r][c]) lineTiles.push(grid[r][c]);
+        }
+
+        let target = 0;
+        let last = null; // last placed tile that can still be merged into
+        for (const tile of lineTiles) {
+            if (last && last.value === tile.value) {
+                // `last` is already at the cell we merge into
+                const {row, col} = last;
+                const value = tile.value * 2;
+                points += value;
+                moved = true;
+
+                result.splice(result.indexOf(last), 1);
+                result.push({...last, isNew: false, merged: false, removed: true});
+                result.push({...tile, row, col, isNew: false, merged: false, removed: true});
+                result.push(createTile(value, row, col, {merged: true}));
+                last = null;
+            } else {
+                const [row, col] = cellAt(direction, line, target++);
+                if (row !== tile.row || col !== tile.col) moved = true;
+                // Keep isNew / merged: clearing them mid-animation would cut it short.
+                last = {...tile, row, col};
+                result.push(last);
             }
         }
     }
-    if (JSON.stringify(oldBoard) !== JSON.stringify(newBoard) && !check) {
-        addNumber(newBoard);
-        return {newBoard, points}
-    }
-    if(check){
-        return newBoard
-    }
+
+    if (!moved) return {tiles, points: 0, moved: false};
+    return {tiles: result, points, moved: true};
 };
 
-export const swipeUp = (board, check = false) => {
-    let newBoard = cloneDeep(board);
-    let oldBoard = JSON.parse(JSON.stringify(board));
-    let points = 0
-
-    for (let i = 0; i < 4; i++) {
-        let slow = 0;
-        let fast = 1;
-        while (slow < 4) {
-            if (fast === 4) {
-                fast = slow + 1;
-                slow++;
-                continue;
-            }
-            if (newBoard[slow][i] === 0 && newBoard[fast][i] === 0) {
-                fast++;
-            } else if (newBoard[slow][i] === 0 && newBoard[fast][i] !== 0) {
-                newBoard[slow][i] = newBoard[fast][i];
-                newBoard[fast][i] = 0;
-                fast++;
-            } else if (newBoard[slow][i] !== 0 && newBoard[fast][i] === 0) {
-                fast++;
-            } else if (newBoard[slow][i] !== 0 && newBoard[fast][i] !== 0) {
-                if (newBoard[slow][i] === newBoard[fast][i]) {
-                    newBoard[slow][i] = newBoard[slow][i] + newBoard[fast][i];
-                    if (!check){
-                        mergeAnim(slow, i)
-                    }
-                    points += newBoard[slow][i]
-                    newBoard[fast][i] = 0;
-                    fast = slow + 1;
-                    slow++;
-                } else {
-                    slow++;
-                    fast = slow + 1;
-                }
-            }
-        }
-    }
-    if (JSON.stringify(oldBoard) !== JSON.stringify(newBoard) && !check) {
-        addNumber(newBoard);
-        return {newBoard, points}
-    }
-    if(check){
-        return newBoard
-    }
-};
-
-const mergeAnim = (row,col) => {
-    document.querySelector(`.cell-${row}-${col}`)?.classList.add("merged");
-    setTimeout(async () => {
-        document.querySelector(`.cell-${row}-${col}`).classList.remove("merged");
-    }, 200);
-}
+export const canMove = (tiles) => DIRECTIONS.some((d) => move(tiles, d).moved);

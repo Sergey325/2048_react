@@ -7,7 +7,7 @@ import {useDispatch, useSelector} from "react-redux";
 import useRestartGame from "../hooks/useRestartGame";
 
 const Header = () => {
-    const {prevBoard, score, highScore, prevScore, mode} = useSelector((state) => state)
+    const {prevTiles, score, highScore, prevScore, mode} = useSelector((state) => state)
     const dispatch = useDispatch()
     const {palette} = useTheme()
     const mainColor = palette.main
@@ -26,9 +26,10 @@ const Header = () => {
     }
 
     const goPrevious = () => {
+        if (!prevTiles.length) return;
         dispatch(updateGameContext({
             score: prevScore,
-            board: prevBoard,
+            tiles: prevTiles,
             isGameOver: false
         }))
     }

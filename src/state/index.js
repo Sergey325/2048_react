@@ -1,4 +1,5 @@
 import {createSlice} from "@reduxjs/toolkit";
+import {initialTiles, settleTiles} from "../utils/tiles";
 
 
 const saveToLocalStorage = (key, value) => {
@@ -9,7 +10,10 @@ const loadFromLocalStorage = () => {
     try {
         const serialisedState = localStorage.getItem("gameSlice");
         if (serialisedState === null) return undefined;
-        return JSON.parse(serialisedState);
+        const state = JSON.parse(serialisedState);
+        // Saves from the old matrix-based format are not supported: start fresh.
+        if (!Array.isArray(state.tiles) || !Array.isArray(state.prevTiles)) return undefined;
+        return {...state, tiles: settleTiles(state.tiles), prevTiles: settleTiles(state.prevTiles)};
     } catch (e) {
         console.warn(e);
         return undefined;
@@ -22,18 +26,8 @@ const initialState = {
     prevScore: 0,
     highScore: 0,
     isGameOver: false,
-    board: [
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-    ],
-    prevBoard: [
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-        [0, 0, 0, 0],
-    ],
+    tiles: [],
+    prevTiles: [],
 };
 
 export const gameSlice = createSlice({
@@ -44,27 +38,16 @@ export const gameSlice = createSlice({
             state.mode = action.payload.mode;
             saveToLocalStorage("gameSlice", state)
         },
-        setScore: (state, action) => {
-            state.prevScore = state.score
-            state.score = action.payload.score;
-            if (state.score > state.highScore) state.highScore = state.score
-        },
-        setHighScore: (state, action) => {
-            state.highScore = action.payload.highScore;
-        },
         setIsGameOver: (state, action) => {
             state.isGameOver = action.payload.isGameOver;
         },
-        setBoard: (state, action) => {
-            state.prevBoard = state.board;
-            state.board = action.payload.board
-        },
-        setPrevBoard: (state, action) => {
-            state.prevBoard = action.payload.prevBoard;
+        // Removes tiles that were only kept around for the merge animation.
+        pruneTiles: (state) => {
+            state.tiles = state.tiles.filter((t) => !t.removed);
         },
         updateGameContext: (state, action) => {
-            state.prevBoard = state.board;
-            state.board = action.payload.board
+            state.prevTiles = settleTiles(state.tiles);
+            state.tiles = action.payload.tiles;
 
             state.prevScore = state.score
             state.score = action.payload.score;
@@ -74,9 +57,16 @@ export const gameSlice = createSlice({
 
             saveToLocalStorage("gameSlice", state)
         },
+        newGame: {
+            reducer: (state, action) => {
+                gameSlice.caseReducers.updateGameContext(state, {
+                    payload: {score: 0, tiles: action.payload.tiles, isGameOver: false},
+                });
+            },
+            prepare: () => ({payload: {tiles: initialTiles()}}),
+        },
     },
 });
 
-export const {setMode, setScore, setHighScore, setBoard, setPrevBoard, setIsGameOver, updateGameContext} =
-    gameSlice.actions;
+export const {setMode, setIsGameOver, pruneTiles, updateGameContext, newGame} = gameSlice.actions;
 export default gameSlice.reducer;
